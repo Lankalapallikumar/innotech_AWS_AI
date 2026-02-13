@@ -1,0 +1,82 @@
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+rule_files:
+  # - "first_rules.yml"
+  # - "second_rules.yml"
+
+scrape_configs:
+  - job_name: 'prometheus'
+    static_configs:
+      - targets: ['localhost:9090']
+
+  - job_name: 'api-gateway'
+    static_configs:
+      - targets: ['api-gateway:9000']
+    metrics_path: '/metrics'
+    scrape_interval: 30s
+
+  - job_name: 'complaint-ingestion'
+    static_configs:
+      - targets: ['complaint-ingestion:9000']
+    metrics_path: '/metrics'
+    scrape_interval: 30s
+
+  - job_name: 'image-analysis'
+    static_configs:
+      - targets: ['image-analysis:9000']
+    metrics_path: '/metrics'
+    scrape_interval: 30s
+
+  - job_name: 'voice-processing'
+    static_configs:
+      - targets: ['voice-processing:9000']
+    metrics_path: '/metrics'
+    scrape_interval: 30s
+
+  - job_name: 'location-analysis'
+    static_configs:
+      - targets: ['location-analysis:9000']
+    metrics_path: '/metrics'
+    scrape_interval: 30s
+
+  - job_name: 'severity-calculator'
+    static_configs:
+      - targets: ['severity-calculator:9000']
+    metrics_path: '/metrics'
+    scrape_interval: 30s
+
+  - job_name: 'escalation-engine'
+    static_configs:
+      - targets: ['escalation-engine:9000']
+    metrics_path: '/metrics'
+    scrape_interval: 30s
+
+  - job_name: 'notification-service'
+    static_configs:
+      - targets: ['notification-service:9000']
+    metrics_path: '/metrics'
+    scrape_interval: 30s
+
+  - job_name: 'audit-service'
+    static_configs:
+      - targets: ['audit-service:9000']
+    metrics_path: '/metrics'
+    scrape_interval: 30s
+
+  - job_name: 'integration-service'
+    static_configs:
+      - targets: ['integration-service:9000']
+    metrics_path: '/metrics'
+    scrape_interval: 30s
+
+  - job_name: 'postgres'
+    static_configs:
+      - targets: ['postgres:5432']
+    scrape_interval: 30s
+
+  - job_name: 'redis'
+    static_configs:
+      - targets: ['redis:6379']
+    scrape_interval: 30s

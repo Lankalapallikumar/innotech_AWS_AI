@@ -1,0 +1,372 @@
+version: '3.8'
+
+services:
+  # Database Services
+  postgres:
+    image: postgis/postgis:15-3.3
+    container_name: ucips_postgres
+    environment:
+      POSTGRES_DB: ucips_db
+      POSTGRES_USER: ucips_user
+      POSTGRES_PASSWORD: ucips_password
+      POSTGRES_HOST_AUTH_METHOD: trust
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./database/init:/docker-entrypoint-initdb.d
+    networks:
+      - ucips_network
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ucips_user -d ucips_db"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  redis:
+    image: redis:7-alpine
+    container_name: ucips_redis
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    networks:
+      - ucips_network
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  # Core Services
+  api-gateway:
+    build:
+      context: .
+      dockerfile: services/api-gateway/Dockerfile
+    container_name: ucips_api_gateway
+    ports:
+      - "8000:8000"
+    environment:
+      - DATABASE_URL=postgresql://ucips_user:ucips_password@postgres:5432/ucips_db
+      - REDIS_URL=redis://redis:6379
+      - SERVICE_NAME=api-gateway
+      - LOG_LEVEL=INFO
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - ucips_network
+    volumes:
+      - ./logs:/app/logs
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  complaint-ingestion:
+    build:
+      context: .
+      dockerfile: services/complaint-ingestion/Dockerfile
+    container_name: ucips_complaint_ingestion
+    ports:
+      - "8001:8001"
+    environment:
+      - DATABASE_URL=postgresql://ucips_user:ucips_password@postgres:5432/ucips_db
+      - REDIS_URL=redis://redis:6379
+      - SERVICE_NAME=complaint-ingestion
+      - LOG_LEVEL=INFO
+      - MAX_FILE_SIZE=10485760  # 10MB
+      - ALLOWED_IMAGE_TYPES=image/jpeg,image/png,image/webp
+      - ALLOWED_AUDIO_TYPES=audio/wav,audio/mp3,audio/m4a
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - ucips_network
+    volumes:
+      - ./logs:/app/logs
+      - ./uploads:/app/uploads
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8001/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  image-analysis:
+    build:
+      context: .
+      dockerfile: services/image-analysis/Dockerfile
+    container_name: ucips_image_analysis
+    ports:
+      - "8002:8002"
+    environment:
+      - DATABASE_URL=postgresql://ucips_user:ucips_password@postgres:5432/ucips_db
+      - REDIS_URL=redis://redis:6379
+      - SERVICE_NAME=image-analysis
+      - LOG_LEVEL=INFO
+      - MODEL_PATH=/app/models
+      - CONFIDENCE_THRESHOLD=0.7
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - ucips_network
+    volumes:
+      - ./logs:/app/logs
+      - ./models:/app/models
+      - ./uploads:/app/uploads
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8002/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  voice-processing:
+    build:
+      context: .
+      dockerfile: services/voice-processing/Dockerfile
+    container_name: ucips_voice_processing
+    ports:
+      - "8003:8003"
+    environment:
+      - DATABASE_URL=postgresql://ucips_user:ucips_password@postgres:5432/ucips_db
+      - REDIS_URL=redis://redis:6379
+      - SERVICE_NAME=voice-processing
+      - LOG_LEVEL=INFO
+      - GOOGLE_CLOUD_PROJECT=${GOOGLE_CLOUD_PROJECT}
+      - GOOGLE_APPLICATION_CREDENTIALS=/app/credentials/gcp-key.json
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - ucips_network
+    volumes:
+      - ./logs:/app/logs
+      - ./uploads:/app/uploads
+      - ./credentials:/app/credentials
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8003/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  location-analysis:
+    build:
+      context: .
+      dockerfile: services/location-analysis/Dockerfile
+    container_name: ucips_location_analysis
+    ports:
+      - "8004:8004"
+    environment:
+      - DATABASE_URL=postgresql://ucips_user:ucips_password@postgres:5432/ucips_db
+      - REDIS_URL=redis://redis:6379
+      - SERVICE_NAME=location-analysis
+      - LOG_LEVEL=INFO
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - ucips_network
+    volumes:
+      - ./logs:/app/logs
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8004/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  severity-calculator:
+    build:
+      context: .
+      dockerfile: services/severity-calculator/Dockerfile
+    container_name: ucips_severity_calculator
+    ports:
+      - "8005:8005"
+    environment:
+      - DATABASE_URL=postgresql://ucips_user:ucips_password@postgres:5432/ucips_db
+      - REDIS_URL=redis://redis:6379
+      - SERVICE_NAME=severity-calculator
+      - LOG_LEVEL=INFO
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - ucips_network
+    volumes:
+      - ./logs:/app/logs
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8005/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  escalation-engine:
+    build:
+      context: .
+      dockerfile: services/escalation-engine/Dockerfile
+    container_name: ucips_escalation_engine
+    ports:
+      - "8006:8006"
+    environment:
+      - DATABASE_URL=postgresql://ucips_user:ucips_password@postgres:5432/ucips_db
+      - REDIS_URL=redis://redis:6379
+      - SERVICE_NAME=escalation-engine
+      - LOG_LEVEL=INFO
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - ucips_network
+    volumes:
+      - ./logs:/app/logs
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8006/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  notification-service:
+    build:
+      context: .
+      dockerfile: services/notification-service/Dockerfile
+    container_name: ucips_notification_service
+    ports:
+      - "8007:8007"
+    environment:
+      - DATABASE_URL=postgresql://ucips_user:ucips_password@postgres:5432/ucips_db
+      - REDIS_URL=redis://redis:6379
+      - SERVICE_NAME=notification-service
+      - LOG_LEVEL=INFO
+      - SMTP_HOST=${SMTP_HOST}
+      - SMTP_PORT=${SMTP_PORT}
+      - SMTP_USERNAME=${SMTP_USERNAME}
+      - SMTP_PASSWORD=${SMTP_PASSWORD}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - ucips_network
+    volumes:
+      - ./logs:/app/logs
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8007/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  audit-service:
+    build:
+      context: .
+      dockerfile: services/audit-service/Dockerfile
+    container_name: ucips_audit_service
+    ports:
+      - "8008:8008"
+    environment:
+      - DATABASE_URL=postgresql://ucips_user:ucips_password@postgres:5432/ucips_db
+      - REDIS_URL=redis://redis:6379
+      - SERVICE_NAME=audit-service
+      - LOG_LEVEL=INFO
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - ucips_network
+    volumes:
+      - ./logs:/app/logs
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8008/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  integration-service:
+    build:
+      context: .
+      dockerfile: services/integration-service/Dockerfile
+    container_name: ucips_integration_service
+    ports:
+      - "8009:8009"
+    environment:
+      - DATABASE_URL=postgresql://ucips_user:ucips_password@postgres:5432/ucips_db
+      - REDIS_URL=redis://redis:6379
+      - SERVICE_NAME=integration-service
+      - LOG_LEVEL=INFO
+      - MUNICIPAL_API_BASE_URL=${MUNICIPAL_API_BASE_URL}
+      - MUNICIPAL_API_KEY=${MUNICIPAL_API_KEY}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - ucips_network
+    volumes:
+      - ./logs:/app/logs
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8009/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  # Monitoring Services
+  prometheus:
+    image: prom/prometheus:latest
+    container_name: ucips_prometheus
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml
+      - prometheus_data:/prometheus
+    networks:
+      - ucips_network
+    command:
+      - '--config.file=/etc/prometheus/prometheus.yml'
+      - '--storage.tsdb.path=/prometheus'
+      - '--web.console.libraries=/etc/prometheus/console_libraries'
+      - '--web.console.templates=/etc/prometheus/consoles'
+      - '--web.enable-lifecycle'
+
+  grafana:
+    image: grafana/grafana:latest
+    container_name: ucips_grafana
+    ports:
+      - "3000:3000"
+    environment:
+      - GF_SECURITY_ADMIN_PASSWORD=admin
+    volumes:
+      - grafana_data:/var/lib/grafana
+      - ./monitoring/grafana/dashboards:/etc/grafana/provisioning/dashboards
+      - ./monitoring/grafana/datasources:/etc/grafana/provisioning/datasources
+    networks:
+      - ucips_network
+    depends_on:
+      - prometheus
+
+networks:
+  ucips_network:
+    driver: bridge
+
+volumes:
+  postgres_data:
+  redis_data:
+  prometheus_data:
+  grafana_data:
