@@ -2,7 +2,6 @@
 API Gateway for the Urban Civic Issue Prioritization System.
 Handles routing, authentication, rate limiting, and request validation.
 """
-
 import logging
 from contextlib import asynccontextmanager
 from typing import Dict
